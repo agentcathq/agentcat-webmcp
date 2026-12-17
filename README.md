@@ -57,11 +57,11 @@ connect-src https://api.agentcat.com;
 script-src https://cdn.jsdelivr.net;
 ```
 
-**To check it works**, add `data-debug` to the script tag (or `debug: true` to `init`) and open the browser console: the tracker logs each tool it tracks and each event it sends. In AgentCat, the calls appear in Sessions with the SDK **webmcp** and your site's hostname as the server.
+**To check it works**, add `data-debug` to the script tag (or `debug: true` to `init`) and open the browser console: the tracker logs each tool it tracks and each event it sends. In AgentCat, the calls appear in Sessions with the SDK **Website (WebMCP)** and your site's hostname as the server.
 
 ## Recommended: limit which sites can send
 
-Your project ID is visible in your page's source, so another site could send events to your project. To stop that, list your sites' origins in the project's allowed origins in AgentCat, such as `https://example.com`, or `https://*.example.com` for its subdomains. AgentCat then drops events and tool lists from any other site. This is a setting in AgentCat, not a change to your site.
+Your project ID is visible in your page's source, so another site could send events to your project. To stop that, list your sites' origins under **Allowed origins** in your project's settings in AgentCat, such as `https://example.com`, or `https://*.example.com` for its subdomains. AgentCat then drops events and tool lists from any other site. This is a setting in AgentCat, not a change to your site.
 
 ## Optional settings
 
