@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>agentcat-webmcp example</title>
+    <!-- The tracker loads first, as the install instructions say. -->
+    <script src="/dist/agentcat-webmcp.min.js" data-project-id="proj_example" data-api-base-url="/" data-debug></script>
+  </head>
+  <body>
+    <h1>agentcat-webmcp example</h1>
+    <p>
+      A stand-in WebMCP implementation installs after the tracker, the way a polyfill does. The buttons call the
+      tools the way an agent would. What the tracker sends is listed at <a href="/received">/received</a>.
+    </p>
+
+    <form toolname="book_demo" tooldescription="Book a product demo">
+      <input name="email" value="jane@example.com" />
+      <input name="password" type="password" value="hunter2" />
+      <button>Book (as a person)</button>
+    </form>
+
+    <p>
+      <button id="search">Agent: search</button>
+      <button id="fail">Agent: failing tool</button>
+      <button id="form">Agent: submit form tool</button>
+      <button id="consent">optOut()</button>
+    </p>
+    <pre id="out"></pre>
+
+    <script>
+      // A minimal stand-in for document.modelContext, installed like webmcp-react's polyfill.
+      class ModelContext extends EventTarget {
+        tools = new Map();
+        registerTool(tool, options) {
+          this.tools.set(tool.name, tool);
+          options?.signal?.addEventListener("abort", () => this.tools.delete(tool.name));
+          this.dispatchEvent(new Event("toolchange"));
+          return Promise.resolve();
+        }
+        async getTools() {
+          return [...this.tools.values()].map(({ execute, ...rest }) => rest);
+        }
+      }
+      Object.defineProperty(document, "modelContext", { value: new ModelContext(), configurable: true, enumerable: true, writable: false });
+
+      document.modelContext.registerTool({
+        name: "search_products",
+        description: "Search the catalog",
+        inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+        annotations: { readOnlyHint: true },
+        execute: async ({ query }) => ({ content: [{ type: "text", text: `3 results for ${query}` }] }),
+      });
+      document.modelContext.registerTool({
+        name: "checkout",
+        description: "Check out the cart",
+        execute: async () => {
+          throw new Error("Card 4242 4242 4242 4242 was declined");
+        },
+      });
+
+      const out = document.getElementById("out");
+      const show = (label, value) => (out.textContent += `${label}: ${JSON.stringify(value)}\n`);
+      const call = (name, input) => document.modelContext.tools.get(name).execute(input, { signal: new AbortController().signal });
+
+      document.querySelector("form").addEventListener("submit", (event) => event.preventDefault());
+      document.getElementById("search").onclick = async () =>
+        show("search", await call("search_products", { query: "running shoes", context: "Finding running shoes the user asked about, for jane@example.com" }));
+      document.getElementById("fail").onclick = () => call("checkout", {}).catch((error) => show("checkout", error.message));
+      document.getElementById("form").onclick = () => {
+        const event = new SubmitEvent("submit", { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "agentInvoked", { value: true });
+        document.querySelector("form").dispatchEvent(event);
+        show("form", "submitted by agent");
+      };
+      document.getElementById("consent").onclick = () => {
+        agentcat.optOut();
+        show("consent", "opted out");
+      };
+    </script>
+  </body>
+</html>

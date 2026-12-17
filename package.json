@@ -1,0 +1,43 @@
+{
+  "name": "agentcat-webmcp",
+  "version": "0.1.0",
+  "description": "Track WebMCP tool calls on your website with AgentCat",
+  "license": "MIT",
+  "author": "AgentCat, Inc.",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "./dist/agentcat-webmcp.min.js"
+  ],
+  "keywords": [
+    "webmcp",
+    "mcp",
+    "analytics",
+    "agentcat",
+    "ai-agents"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check:shared": "node scripts/check-shared.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}
