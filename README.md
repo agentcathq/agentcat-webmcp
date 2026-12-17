@@ -1,17 +1,27 @@
 # agentcat-webmcp
 
-Sends every WebMCP tool call on a website to [AgentCat](https://agentcat.com): which tools agents call, why (the agent's stated intent), what they pass and get back, errors, and the site's tool inventory.
+See how AI agents use your website. agentcat-webmcp records every [WebMCP](https://github.com/webmachinelearning/webmcp) tool call on your site and sends it to [AgentCat](https://agentcat.com), where it shows up next to your MCP server traffic: which tools agents call, why (the agent's stated intent), what they pass and get back, how long calls take, and which fail.
 
-## Install
+It works with Chrome's built-in `document.modelContext` and with WebMCP polyfills such as webmcp-react's, and it tracks `<form toolname>` form tools as well as tools registered in JavaScript.
 
-Load it before the site's own scripts register tools.
+## Set up
+
+Setup is one step: add the tracker to your site. You need your AgentCat project ID (`proj_...`), from the project's setup page in the dashboard.
+
+Add the tracker so it runs before any of your code registers tools. Calls to a tool registered earlier aren't recorded.
+
+**Script tag:** put this first in your page's `<head>`:
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/agentcat-webmcp@0/dist/agentcat-webmcp.min.js"
         data-project-id="proj_..."></script>
 ```
 
-or
+**npm:** install the package, then call `init` in your entry point, before any code that registers tools:
+
+```bash
+npm install agentcat-webmcp
+```
 
 ```ts
 import { init } from "agentcat-webmcp";
@@ -19,38 +29,108 @@ import { init } from "agentcat-webmcp";
 init({ projectId: "proj_..." });
 ```
 
-It works with Chrome's built-in `document.modelContext` and with polyfills such as webmcp-react's, including ones installed after the tracker. `<form toolname>` form tools are tracked too.
+**Next.js:** add the script to the root layout with `strategy="beforeInteractive"`:
 
-## Options
+```tsx
+import Script from "next/script";
 
-Options that the TypeScript SDK also has use its names.
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        <Script
+          src="https://cdn.jsdelivr.net/npm/agentcat-webmcp@0/dist/agentcat-webmcp.min.js"
+          data-project-id="proj_..."
+          strategy="beforeInteractive"
+        />
+        {children}
+      </body>
+    </html>
+  );
+}
+```
 
-| Option | What it does |
-| --- | --- |
-| `projectId` | The AgentCat project (required) |
-| `enableToolCallContext` | Add a `context` parameter where the agent explains each call (default on) |
-| `customContextDescription` | The `context` parameter's description |
-| `identify` | Returns the signed-in person (`{ userId, userName?, userData? }`); runs once per session |
-| `capture` | `{ parameters, response }`: whether to send each (both default on) |
-| `redactSensitiveInformation` | Your function applied to every string sent |
-| `redactEvent` | Your function applied to each event; return `null` to drop it |
-| `eventTags`, `eventProperties` | Extra tags and properties per call |
-| `requireConsent` | Keep no visitor ID and send no IP until `agentcat.optIn()` (default off) |
-| `captureIp` | Record the visitor's IP (default on) |
-| `siteVersion` | Sent as the server version |
-| `debug` | Log what the tracker does to the console |
+**Only if your site sets a Content Security Policy:** allow the API, and the CDN if you use the script tag:
 
-The script tag reads `data-project-id`, `data-require-consent`, `data-capture-ip="false"`, `data-site-version` and `data-debug`, and puts `optIn`, `optOut` and `init` on `window.agentcat`.
+```
+connect-src https://api.agentcat.com;
+script-src https://cdn.jsdelivr.net;
+```
 
-## Consent
+**To check it works**, add `data-debug` to the script tag (or `debug: true` to `init`) and open the browser console: the tracker logs each tool it tracks and each event it sends. In AgentCat, the calls appear in Sessions with the SDK **webmcp** and your site's hostname as the server.
 
-`optIn()` records consent; `optOut()` deletes the visitor ID and stops IP capture. Connect them to your consent banner. With `requireConsent`, sessions are per tab until `optIn()`.
+## Recommended: limit which sites can send
 
-## What is sent
+Your project ID is visible in your page's source, so another site could send events to your project. To stop that, list your sites' origins in the project's allowed origins in AgentCat, such as `https://example.com`, or `https://*.example.com` for its subdomains. AgentCat then drops events and tool lists from any other site. This is a setting in AgentCat, not a change to your site.
 
-Before sending, each event passes through your `redactEvent` and `redactSensitiveInformation`. It then has emails, phone numbers, card numbers, IP addresses and credentials replaced, and values under sensitive keys (passwords, tokens, keys) masked. Finally it is truncated to 60 KB. Password fields in form tools are always masked.
+## Optional settings
 
-## Development
+### Signed-in visitors
+
+Add `identify` if you want calls attached to the person using your site, by your own user ID. Without it, visitors are anonymous.
+
+```ts
+init({
+  projectId: "proj_...",
+  identify: async () => {
+    const user = await getCurrentUser(); // your own code
+    return user ? { userId: user.id, userName: user.name, userData: { plan: user.plan } } : null;
+  },
+});
+```
+
+It runs once per session, and its result goes on every event.
+
+### Consent
+
+You only need this if your privacy policy requires consent before storing a device ID or recording IP addresses.
+
+By default the tracker keeps an anonymous visitor ID in `localStorage`, so a visitor's sessions link across visits, and AgentCat records the IP each request comes from. With `requireConsent`, it does neither until you call `optIn()`:
+
+```ts
+import { init, optIn, optOut } from "agentcat-webmcp";
+
+init({ projectId: "proj_...", requireConsent: true });
+
+consentBanner.onAccept(() => optIn());
+consentBanner.onDecline(() => optOut());
+```
+
+With the script tag, add `data-require-consent` and call `agentcat.optIn()` and `agentcat.optOut()`.
+
+- Until `optIn()`, no visitor ID is kept and no IP is recorded, so a visitor's sessions aren't linked across visits. Tool calls are still recorded.
+- `optOut()` deletes the visitor ID and stops IP capture.
+- To never record IPs, whatever the consent, set `captureIp: false` (`data-capture-ip="false"`).
+
+### All options
+
+Only `projectId` is required. Options that the AgentCat TypeScript SDK also has use its names.
+
+| Option | Script tag | What it does |
+| --- | --- | --- |
+| `projectId` | `data-project-id` | The AgentCat project (required) |
+| `identify` | | Returns the signed-in person: `{ userId, userName?, userData? }` |
+| `requireConsent` | `data-require-consent` | Keep no visitor ID and record no IP until `optIn()` (default off) |
+| `captureIp` | `data-capture-ip` | Record the visitor's IP (default on) |
+| `capture` | | `{ parameters, response }`: whether to send each (both default on) |
+| `redactSensitiveInformation` | | Your function, applied to every string sent |
+| `redactEvent` | | Your function, applied to each event; return `null` to drop it |
+| `eventTags`, `eventProperties` | | Extra tags and properties per call; each gets `{ toolName, kind, pagePath }` |
+| `enableToolCallContext` | | Ask agents why they call each tool, through a `context` parameter (default on) |
+| `customContextDescription` | | The `context` parameter's description |
+| `siteVersion` | `data-site-version` | Your site's version, shown as the server version |
+| `debug` | `data-debug` | Log what the tracker does to the console |
+
+## How it works
+
+- **Each call:** the tool name, the agent's intent, parameters and response, duration, errors, the page path and the browser. Cancelled calls are recorded but not as errors. For form tools, the form's fields are the parameters.
+- **Your tools:** the page's tool list, once per session and whenever it changes, so the dashboard shows your site's tools before any are called.
+- **Before sending:** your `redactEvent` and `redactSensitiveInformation` run first. Then emails, phone numbers, card numbers, IP addresses and credentials are replaced, values under sensitive keys (passwords, tokens, API keys) are masked, password fields of form tools are masked, and each event is cut to 60 KB.
+- **Your tools stay the same:** the `context` parameter the tracker adds is optional and is taken out before your tool runs, so your code never sees it. The tracker never changes what a tool returns, and if it fails, your tools register and run as they would without it.
+
+## Contributing
+
+For working on this package itself:
 
 ```bash
 pnpm install

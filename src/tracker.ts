@@ -112,6 +112,7 @@ export class Tracker {
         wrapped: true,
       };
       this.tools.set(name, entry);
+      log("tracking tool", name);
       const forget = () => {
         if (this.tools.get(name) === entry) this.tools.delete(name);
         this.inventory.schedule();
